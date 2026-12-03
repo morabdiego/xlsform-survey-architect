@@ -1,10 +1,18 @@
 # xlsform-survey-architect
 
+[![Release](https://img.shields.io/github/v/release/morabdiego/xlsform-survey-architect?style=flat-square)](https://github.com/morabdiego/xlsform-survey-architect/releases)
+[![skills.sh](https://img.shields.io/badge/skills.sh-xlsform--survey--architect-black?style=flat-square)](https://skills.sh/morabdiego/xlsform-survey-architect/xlsform-survey-architect)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
+[![XLSForm](https://img.shields.io/badge/XLSForm-Kobo%20%7C%20ODK%20%7C%20Enketo-2E7D32?style=flat-square)](https://xlsform.org/)
+[![License: MIT](https://img.shields.io/github/license/morabdiego/xlsform-survey-architect?style=flat-square)](./LICENSE)
+
 An AI agent skill and Python validation toolkit for designing, building, testing, and documenting production **XLSForm** surveys (**KoboToolbox**, **ODK**, and **Enketo**).
 
 Born from real-world household, labor, and financial-inclusion field surveys, this skill goes far beyond XLSForm syntax — it encodes a **form-as-code** methodology that prevents polymorphic variables, XPath 1.0 / Enketo runtime bugs, mobile interview friction, and cross-wave schema breaks.
 
-## Install as an Agent Skill
+## Quick Install (`skills.sh`)
+
+Install directly into Antigravity, Claude Code, Cursor, Codex, or any supported agent with a single command:
 
 ```bash
 npx skills add morabdiego/xlsform-survey-architect
@@ -15,6 +23,8 @@ Or install globally for all projects:
 ```bash
 npx skills add morabdiego/xlsform-survey-architect -g
 ```
+
+> Direct skill link: [skills.sh/morabdiego/xlsform-survey-architect](https://skills.sh/morabdiego/xlsform-survey-architect/xlsform-survey-architect)
 
 ## What's Inside
 
