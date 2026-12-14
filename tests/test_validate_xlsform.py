@@ -91,6 +91,11 @@ def test_valid_form_passes_and_writes_xml(tmp_path: Path) -> None:
     assert rep["duplicate_names"] == []
     assert rep["bad_select_multiple_exprs"] == []
     assert rep["lexicographic_string_comparisons"] == []
+    assert rep["javarosa_unsupported_substring"] == []
+    assert rep["bad_quick_appearances"] == []
+    assert rep["calculates_in_conditional_groups"] == []
+    assert rep["bare_search_appearances"] == []
+    assert rep["potential_empty_repeat_screens"] == []
     assert rep["missing_choice_lists"] == []
     assert rep["duplicate_choice_codes"] == []
     assert rep["undefined_references"] == []
@@ -193,3 +198,203 @@ def test_catches_dropped_v1_codes_and_cli_exit_codes(tmp_path: Path) -> None:
 
     valid = _valid_fixture(tmp_path / "ok.xlsx")
     assert validate_cli(["--xlsx", str(valid)]) == 0
+
+
+def test_catches_javarosa_substring_but_allows_substr_and_before_after(tmp_path: Path) -> None:
+    survey = [
+        {"type": "text", "name": "raw_code", "label": "Code"},
+        {
+            "type": "calculate",
+            "name": "ok_substr",
+            "calculation": "substr(${raw_code}, 0, 2)",
+        },
+        {
+            "type": "calculate",
+            "name": "ok_before_after",
+            "calculation": "concat(substring-before(${raw_code}, '.'), '-', substring-after(${raw_code}, '.'))",
+        },
+        {
+            "type": "calculate",
+            "name": "bad_substr",
+            "calculation": "if(string-length(${raw_code}) > 1, substring(${raw_code}, 1, 2), ${raw_code})",
+        },
+    ]
+    xlsx = _write_form(tmp_path / "substring.xlsx", survey, [])
+
+    rep = validate_xlsform(xlsx)
+    assert rep["status"] == "FAIL"
+    assert len(rep["javarosa_unsupported_substring"]) == 1
+    assert rep["javarosa_unsupported_substring"][0][0] == "bad_substr"
+    assert rep["javarosa_unsupported_substring"][0][1] == "calculation"
+
+
+def test_catches_bad_quick_appearances_and_allows_standalone_select_one(tmp_path: Path) -> None:
+    survey = [
+        # Valid: standalone select_one outside field-list
+        {
+            "type": "select_one yesno",
+            "name": "ok_quick",
+            "label": "Standalone quick?",
+            "appearance": "quick",
+        },
+        # Invalid: quick inside field-list
+        {
+            "type": "begin_group",
+            "name": "g_fl",
+            "label": "Group",
+            "appearance": "field-list",
+        },
+        {
+            "type": "select_one yesno",
+            "name": "bad_quick_fl",
+            "label": "Inside field-list",
+            "appearance": "quick",
+        },
+        {"type": "end_group", "name": ""},
+        # Invalid: quick on select_multiple
+        {
+            "type": "select_multiple yesno",
+            "name": "bad_quick_sm",
+            "label": "Multi quick",
+            "appearance": "quick",
+        },
+        # Invalid: quick combined with minimal / likert
+        {
+            "type": "select_one yesno",
+            "name": "bad_quick_min",
+            "label": "Quick minimal",
+            "appearance": "quick minimal",
+        },
+        {
+            "type": "select_one yesno",
+            "name": "bad_quick_likert",
+            "label": "Quick likert",
+            "appearance": "likert quick",
+        },
+    ]
+    choices = [
+        {"list_name": "yesno", "name": "1", "label": "Yes", "allowed_types": "all"},
+        {"list_name": "yesno", "name": "2", "label": "No", "allowed_types": "all"},
+    ]
+    xlsx = _write_form(tmp_path / "quick.xlsx", survey, choices)
+
+    rep = validate_xlsform(xlsx)
+    assert rep["status"] == "FAIL"
+    by_field = {row: reason for row, _, reason in rep["bad_quick_appearances"]}
+    assert "ok_quick" not in by_field
+    assert "quick_inside_field_list" in by_field["bad_quick_fl"]
+    assert "quick_not_select_one" in by_field["bad_quick_sm"]
+    assert "quick_incompatible_widget" in by_field["bad_quick_min"]
+    assert "quick_incompatible_widget" in by_field["bad_quick_likert"]
+
+
+def test_catches_calculate_inside_conditional_begin_group(tmp_path: Path) -> None:
+    survey = [
+        {"type": "select_one yesno", "name": "e_tipo", "label": "Type"},
+        {
+            "type": "begin_group",
+            "name": "g_config",
+            "label": "Config",
+            "relevant": "${e_tipo} != '2'",
+        },
+        {"type": "text", "name": "e_detail", "label": "Detail"},
+        {
+            "type": "calculate",
+            "name": "e_mod_final",
+            "calculation": "if(${e_tipo} = '2', 'fixed', ${e_detail})",
+        },
+        {"type": "end_group", "name": ""},
+        # Valid: calculate outside conditional group
+        {
+            "type": "calculate",
+            "name": "e_mod_safe",
+            "calculation": "if(${e_tipo} = '2', 'fixed', ${e_detail})",
+        },
+    ]
+    choices = [
+        {"list_name": "yesno", "name": "1", "label": "Bank", "allowed_types": "all"},
+        {"list_name": "yesno", "name": "2", "label": "Informal", "allowed_types": "all"},
+    ]
+    xlsx = _write_form(tmp_path / "cond_calc.xlsx", survey, choices)
+
+    rep = validate_xlsform(xlsx)
+    assert rep["status"] == "FAIL"
+    assert rep["calculates_in_conditional_groups"] == [
+        ("e_mod_final", "g_config", "${e_tipo} != '2'")
+    ]
+
+
+def test_catches_bare_search_appearance_but_allows_autocomplete(tmp_path: Path) -> None:
+    survey = [
+        {
+            "type": "select_one yesno",
+            "name": "ok_auto",
+            "label": "Autocomplete",
+            "appearance": "autocomplete",
+        },
+        {
+            "type": "select_one yesno",
+            "name": "bad_search",
+            "label": "Bare search",
+            "appearance": "search",
+        },
+    ]
+    choices = [
+        {"list_name": "yesno", "name": "1", "label": "Yes", "allowed_types": "all"},
+        {"list_name": "yesno", "name": "2", "label": "No", "allowed_types": "all"},
+    ]
+    xlsx = _write_form(tmp_path / "search.xlsx", survey, choices)
+
+    rep = validate_xlsform(xlsx)
+    assert rep["status"] == "FAIL"
+    assert rep["bare_search_appearances"] == [("bad_search", "search")]
+
+
+def test_warns_potential_empty_field_list_screen_in_repeat(tmp_path: Path) -> None:
+    survey = [
+        {"type": "select_one yesno", "name": "kind", "label": "Kind"},
+        {"type": "begin_repeat", "name": "r_items", "label": "Items", "repeat_count": "1"},
+        # Risky: field-list in repeat with unconditional note + only conditional inputs + no group relevant
+        {
+            "type": "begin_group",
+            "name": "g_risky",
+            "label": "Risky Screen",
+            "appearance": "field-list",
+        },
+        {"type": "note", "name": "n_hdr", "label": "Header note"},
+        {
+            "type": "text",
+            "name": "q_cond",
+            "label": "Conditional input",
+            "relevant": "${kind} = '1'",
+        },
+        {"type": "end_group", "name": ""},
+        # Safe: group itself has relevant gating it
+        {
+            "type": "begin_group",
+            "name": "g_safe",
+            "label": "Safe Screen",
+            "appearance": "field-list",
+            "relevant": "${kind} = '1'",
+        },
+        {"type": "note", "name": "n_safe", "label": "Safe header"},
+        {
+            "type": "text",
+            "name": "q_safe",
+            "label": "Safe input",
+            "relevant": "${kind} = '1'",
+        },
+        {"type": "end_group", "name": ""},
+        {"type": "end_repeat", "name": ""},
+    ]
+    choices = [
+        {"list_name": "yesno", "name": "1", "label": "Yes", "allowed_types": "all"},
+        {"list_name": "yesno", "name": "2", "label": "No", "allowed_types": "all"},
+    ]
+    xlsx = _write_form(tmp_path / "empty_screen.xlsx", survey, choices)
+
+    rep = validate_xlsform(xlsx)
+    assert rep["status"] == "PASS"
+    assert rep["potential_empty_repeat_screens"] == [
+        ("g_risky", "field_list_in_repeat_all_inputs_conditional_without_group_relevant")
+    ]

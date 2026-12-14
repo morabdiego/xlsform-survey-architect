@@ -31,10 +31,10 @@ npx skills add morabdiego/xlsform-survey-architect -g
 | Path | Purpose |
 |---|---|
 | [`SKILL.md`](./SKILL.md) | 6-phase workflow & non-negotiable XLSForm architecture rules (progressive disclosure) |
-| [`references/xpath1-enketo-gotchas.md`](./references/xpath1-enketo-gotchas.md) | Battle-tested XPath 1.0, `pyxform`, and Enketo traps (empty XML nodes, `'10' < '6'`, `select_multiple`, flat 2-stage repeats, DAG order) |
-| [`references/canonical-aggregation-patterns.md`](./references/canonical-aggregation-patterns.md) | Capture vs. canonical layers, orthogonal axes, uniform `$100k` range rescues, normalized monthly flows, math-first derivation |
-| [`references/field-ux-and-human-export.md`](./references/field-ux-and-human-export.md) | Mobile field ergonomics, zero negative sentinel codes, soft `acknowledge` checks, and zero-code Markdown export standard |
-| [`scripts/validate_xlsform.py`](./scripts/validate_xlsform.py) | Standalone CLI validator (`pyxform` compile + 0 warnings + static XPath/choice/reference/v1 checks + JSON report) |
+| [`references/xpath1-enketo-gotchas.md`](./references/xpath1-enketo-gotchas.md) | Battle-tested XPath 1.0, `pyxform`, Enketo, and JavaRosa/KoboCollect traps (empty XML nodes, `'10' < '6'`, `select_multiple`, `substring()` vs `substr()`, `quick` in `field-list`, `calculate` in conditional groups, bare `search`, flat 2-stage + rescue repeats, DAG order) |
+| [`references/canonical-aggregation-patterns.md`](./references/canonical-aggregation-patterns.md) | Capture vs. canonical layers, orthogonal axes, uniform `$100k` range rescues, normalized monthly flows, math-first derivation, rescue repeat consolidation |
+| [`references/field-ux-and-human-export.md`](./references/field-ux-and-human-export.md) | Mobile field ergonomics (`quick` / `autocomplete` / `field-list` rules, compact catalogs, rescue repeats), zero negative sentinel codes, soft `acknowledge` checks, and zero-code Markdown export standard |
+| [`scripts/validate_xlsform.py`](./scripts/validate_xlsform.py) | Standalone CLI validator (`pyxform` compile + 0 warnings + static XPath/JavaRosa/KoboCollect/choice/reference/v1 checks + JSON report) |
 | [`scripts/export_readable_md.py`](./scripts/export_readable_md.py) | Automated scaffolder that converts any `survey.xlsx` into a zero-code human-readable Markdown questionnaire |
 | [`examples/builder_template.py`](./examples/builder_template.py) | Minimal runnable Python form-as-code builder demonstrating 2-stage flat repeats and canonical aggregation |
 | [`examples/test_xlsform_template.py`](./examples/test_xlsform_template.py) | Behavioral TDD contract test template using `pytest` + `pyxform` |

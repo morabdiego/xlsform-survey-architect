@@ -1,6 +1,6 @@
 [project]
 name = "xlsform-survey-architect"
-version = "1.0.0"
+version = "2.0.0"
 description = "Agent skill and toolkit for designing, building, validating, and documenting production XLSForm surveys (KoboToolbox, ODK, Enketo)."
 readme = "README.md"
 license = { text = "MIT" }

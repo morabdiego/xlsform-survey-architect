@@ -33,3 +33,7 @@ def test_template_compiles_with_zero_warnings(tmp_path: Path) -> None:
     assert rep["status"] == "PASS"
     assert rep["max_repeat_depth"] == 1
     assert rep["pyxform_warnings"] == []
+    assert rep["javarosa_unsupported_substring"] == []
+    assert rep["bad_quick_appearances"] == []
+    assert rep["calculates_in_conditional_groups"] == []
+    assert rep["bare_search_appearances"] == []

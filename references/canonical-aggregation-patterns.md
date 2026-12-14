@@ -99,6 +99,7 @@ Downstream datasets remain 100% populated while field interviews stay natural.
 
 - **Temporal consistency constraints:** If a respondent reports paying less than the minimum on the *most recent* statement, add a constraint preventing them from selecting *"Always paid in full over the last 12 months"* on the follow-up question.
 - **Consolidated binary flags:** If an earlier question already captures a state (e.g., `card_limit = '3'` *"Blocked"*), skip the redundant follow-up (`card_blocked`) AND emit a consolidated calculate (`card_blocked_final`) so analysts never lose those cases to blanks.
+- **Checklist repeat + free rescue repeat consolidation:** When pairing a checklist-driven repeat (`repeat_item`) with an unbounded rescue repeat at the end (`repeat_item_extra`) to prevent positional shifting, generate both repeats from the **same Python block factory** with a distinct variable prefix (e.g., `i_` vs `dx_`) and consolidate totals in `main` (`total_balance = if(${n_items} = 0, 0, sum(${i_balance_for_sum})) + if(${n_extra} = 0, 0, sum(${dx_balance_for_sum}))`). Downstream analysts simply concatenate the two homogeneous tables.
 - **Wave compatibility (v1 → v2):**
   - Never change existing choice `name` codes; normalize typos/capitalization only in `label`.
   - Never reuse retired codes from previous waves — allocate fresh codes (`11..18` instead of overwriting `1..5`).

@@ -8,11 +8,16 @@ Practical standards for keeping mobile/tablet interviews fast, clear, and error-
 
 | Situation | Recommended Appearance | Why |
 |---|---|---|
-| Binary or 3–5 short options (`select_one`) | `quick` | Auto-advances on tap in KoboCollect/Enketo, cutting taps in half |
+| Standalone binary or 3–5 short options (`select_one` **outside `field-list`**) | `quick` | Auto-advances on tap in KoboCollect/Enketo on 1-question screens (`style = pages`). **Never** use inside `field-list` (causes KoboCollect to skip the whole screen) or with `minimal`, `search`, `likert`, or `select_multiple`. |
 | Long ordered lists (>8 options, e.g., 18 income/balance ranges) | `minimal` | Renders as a compact dropdown instead of an endless vertical scroll |
-| Searchable catalogs (25+ sectors/occupations) | `autocomplete` (on its **own screen**, outside `field-list`) | Fast filtering without breaking `field-list` layout |
-| Short cohesive cards (e.g., 5–7 fields of a household member) | `begin_group` with `appearance="field-list"` | One screen per person instead of 7 swipe screens |
+| Searchable catalogs (25+ sectors/occupations/entities) | `autocomplete` (on its **own screen**, outside `field-list`) | Supported natively in KoboCollect and Enketo; **never** use bare `search` (ignored in KoboCollect) |
+| Short cohesive cards (e.g., 5–7 fields of a household member) | `begin_group` with `appearance="field-list"` | One screen per person instead of 7 swipe screens. Inside repeats, gate the `begin_group` itself with `relevant` if all interactive inputs can be hidden so no note-only empty screen renders (and keep `calculate` rows outside the conditional group). |
 | Month/year dates (start of loan/job) | `month-year` | Respondents rarely remember exact calendar days |
+
+### Mobile Catalog Density (`select_multiple` in `field-list`)
+- Keep option labels short and scannable on small Android screens; trim verbose parenthetical explanations.
+- Consolidate redundant *"Other…"* options per category rather than repeating near-duplicates.
+- Order checklist categories by field frequency so the most common items appear on earlier screens with less scrolling.
 
 ---
 
@@ -39,7 +44,7 @@ Before freezing a version, audit every visible `label`, `hint`, and `choice` for
 - **Route-appropriate vocabulary:**
   - Use dynamic prompts when terms differ by route (e.g., *"How many overdue **statements**"* for cards vs. *"How many overdue **installments**"* for loans).
   - Avoid legalistic words like *"garnishment"* or *"lawsuit"* in informal neighborhood/family contexts; prefer neutral wording (*"demanded, withheld, or seized"*) and gate legal-action questions strictly to formal entities.
-- **Verification checkpoint:** At the end of any major repeat module, display a read-only summary screen (`field-list` note) listing each recorded item, its key amount, and computed household totals, with an explicit prompt inviting the interviewer to swipe back and fix mistakes before moving on.
+- **Verification checkpoint & rescue repeat:** At the end of any major repeat module, display a read-only summary screen (`field-list` note) listing each recorded item, its key amount, and computed household totals. For checklist-driven repeats (`repeat_count` + `selected-at`), follow the summary with an optional **free rescue repeat** (*"Did you remember any other item that was missed?"*) instead of instructing interviewers to swipe back and edit the checklist, which avoids positional shifting across already-entered rows.
 
 ---
 

@@ -11,17 +11,31 @@ from pyxform.xls2xform import convert
 
 _VAR_REF_RE = re.compile(r"\$\{([A-Za-z0-9_]+)\}")
 _LEX_CMP_RE = re.compile(r"\$\{[^}]+\}\s*(?:<=|>=|<|>)\s*'\d+'")
+_SUBSTRING_FN_RE = re.compile(r"(?<![A-Za-z0-9_-])substring\s*\(")
 _LOGIC_COLS = ("relevant", "constraint", "calculation", "choice_filter", "repeat_count")
+_QUICK_INCOMPATIBLE_TOKENS = frozenset({"minimal", "search", "likert"})
+_METADATA_TYPES = frozenset(
+    {"start", "end", "today", "deviceid", "subscriberid", "simserial", "phonenumber", "username", "email", "audit", "calculate"}
+)
+
+
+def _normalize_control_type(row_type: str) -> str:
+    return "_".join(row_type.strip().split())
+
+
+def _appearance_tokens(row: pd.Series) -> list[str]:
+    return str(row.get("appearance", "")).strip().split()
 
 
 def _max_repeat_depth(survey: pd.DataFrame) -> int:
     depth = 0
     max_depth = 0
     for row_type in survey["type"].str.strip():
-        if row_type == "begin_repeat":
+        ctrl = _normalize_control_type(row_type)
+        if ctrl == "begin_repeat":
             depth += 1
             max_depth = max(max_depth, depth)
-        elif row_type == "end_repeat":
+        elif ctrl == "end_repeat":
             depth = max(0, depth - 1)
     return max_depth
 
@@ -50,6 +64,144 @@ def _find_lexicographic_comparisons(survey: pd.DataFrame) -> list[tuple[str, str
             if expr and _LEX_CMP_RE.search(expr):
                 findings.append((str(row["name"]), col, expr))
     return findings
+
+
+def _find_javarosa_substring(survey: pd.DataFrame) -> list[tuple[str, str, str]]:
+    findings: list[tuple[str, str, str]] = []
+    for _, row in survey.iterrows():
+        row_name = str(row["name"]).strip()
+        for col in _LOGIC_COLS:
+            expr = str(row.get(col, ""))
+            if expr and _SUBSTRING_FN_RE.search(expr):
+                findings.append((row_name, col, expr))
+    return findings
+
+
+def _find_bad_quick_appearances(survey: pd.DataFrame) -> list[tuple[str, str, str]]:
+    group_stack: list[tuple[str, set[str]]] = []
+    findings: list[tuple[str, str, str]] = []
+    for _, row in survey.iterrows():
+        row_type = str(row["type"]).strip()
+        ctrl = _normalize_control_type(row_type)
+        row_name = str(row["name"]).strip()
+        tokens = _appearance_tokens(row)
+        token_set = set(tokens)
+
+        if ctrl == "begin_group":
+            group_stack.append((row_name, token_set))
+            continue
+        if ctrl == "end_group":
+            if group_stack:
+                group_stack.pop()
+            continue
+
+        if "quick" not in token_set:
+            continue
+
+        reasons: list[str] = []
+        if any("field-list" in ancestor_tokens for _, ancestor_tokens in group_stack):
+            reasons.append("quick_inside_field_list")
+        if not row_type.startswith("select_one "):
+            reasons.append("quick_not_select_one")
+        if any(t in _QUICK_INCOMPATIBLE_TOKENS or t.startswith("search(") for t in tokens):
+            reasons.append("quick_incompatible_widget")
+
+        if reasons:
+            findings.append((row_name, " ".join(tokens), ",".join(reasons)))
+    return findings
+
+
+def _find_calculates_in_conditional_groups(survey: pd.DataFrame) -> list[tuple[str, str, str]]:
+    group_stack: list[tuple[str, str]] = []
+    findings: list[tuple[str, str, str]] = []
+    for _, row in survey.iterrows():
+        row_type = str(row["type"]).strip()
+        ctrl = _normalize_control_type(row_type)
+        row_name = str(row["name"]).strip()
+
+        if ctrl == "begin_group":
+            group_stack.append((row_name, str(row.get("relevant", "")).strip()))
+            continue
+        if ctrl == "end_group":
+            if group_stack:
+                group_stack.pop()
+            continue
+
+        if row_type == "calculate":
+            for ancestor_name, ancestor_rel in reversed(group_stack):
+                if ancestor_rel:
+                    findings.append((row_name, ancestor_name, ancestor_rel))
+                    break
+    return findings
+
+
+def _find_bare_search_appearances(survey: pd.DataFrame) -> list[tuple[str, str]]:
+    findings: list[tuple[str, str]] = []
+    for _, row in survey.iterrows():
+        row_type = str(row["type"]).strip()
+        if not row_type.startswith(("select_one ", "select_multiple ")):
+            continue
+        tokens = _appearance_tokens(row)
+        if "search" in tokens:
+            findings.append((str(row["name"]).strip(), " ".join(tokens)))
+    return findings
+
+
+def _find_potential_empty_repeat_screens(survey: pd.DataFrame) -> list[tuple[str, str]]:
+    repeat_depth = 0
+    group_stack: list[dict[str, object]] = []
+    warnings: list[tuple[str, str]] = []
+
+    for _, row in survey.iterrows():
+        row_type = str(row["type"]).strip()
+        ctrl = _normalize_control_type(row_type)
+        row_name = str(row["name"]).strip()
+        relevant = str(row.get("relevant", "")).strip()
+        tokens = _appearance_tokens(row)
+
+        if ctrl == "begin_repeat":
+            repeat_depth += 1
+            continue
+        if ctrl == "end_repeat":
+            repeat_depth = max(0, repeat_depth - 1)
+            continue
+        if ctrl == "begin_group":
+            group_stack.append(
+                {
+                    "name": row_name,
+                    "is_field_list": "field-list" in tokens,
+                    "in_repeat": repeat_depth > 0,
+                    "has_relevant": bool(relevant),
+                    "visible_notes": 0,
+                    "interactive_total": 0,
+                    "interactive_unconditional": 0,
+                }
+            )
+            continue
+        if ctrl == "end_group":
+            if group_stack:
+                grp = group_stack.pop()
+                if grp["in_repeat"] and grp["is_field_list"] and int(grp["visible_notes"]) > 0:
+                    if int(grp["interactive_total"]) == 0:
+                        warnings.append((str(grp["name"]), "field_list_in_repeat_note_only"))
+                    elif int(grp["interactive_unconditional"]) == 0 and not grp["has_relevant"]:
+                        warnings.append(
+                            (str(grp["name"]), "field_list_in_repeat_all_inputs_conditional_without_group_relevant")
+                        )
+            continue
+
+        if not row_type or row_type in _METADATA_TYPES or relevant == "false()":
+            continue
+
+        for grp in group_stack:
+            if row_type == "note":
+                grp["visible_notes"] = int(grp["visible_notes"]) + 1
+            else:
+                grp["interactive_total"] = int(grp["interactive_total"]) + 1
+                if not relevant:
+                    grp["interactive_unconditional"] = int(grp["interactive_unconditional"]) + 1
+
+    return warnings
 
 
 def _find_missing_choice_lists(survey: pd.DataFrame, choices: pd.DataFrame) -> list[tuple[str, str]]:
@@ -173,6 +325,11 @@ def validate_xlsform(
     repeat_depth = _max_repeat_depth(survey)
     bad_sm = _find_bad_select_multiple_exprs(survey)
     lex_cmp = _find_lexicographic_comparisons(survey)
+    javarosa_substring = _find_javarosa_substring(survey)
+    bad_quick = _find_bad_quick_appearances(survey)
+    calc_in_cond_group = _find_calculates_in_conditional_groups(survey)
+    bare_search = _find_bare_search_appearances(survey)
+    empty_repeat_screens = _find_potential_empty_repeat_screens(survey)
     missing_lists = _find_missing_choice_lists(survey, choices)
     dup_choice_codes = _find_duplicate_choice_codes(choices)
     undef_refs, fwd_refs = _find_reference_issues(survey)
@@ -186,6 +343,10 @@ def validate_xlsform(
         and repeat_depth <= max_repeat_depth
         and not bad_sm
         and not lex_cmp
+        and not javarosa_substring
+        and not bad_quick
+        and not calc_in_cond_group
+        and not bare_search
         and not missing_lists
         and not dup_choice_codes
         and not undef_refs
@@ -208,6 +369,11 @@ def validate_xlsform(
         "max_repeat_depth": repeat_depth,
         "bad_select_multiple_exprs": bad_sm,
         "lexicographic_string_comparisons": lex_cmp,
+        "javarosa_unsupported_substring": javarosa_substring,
+        "bad_quick_appearances": bad_quick,
+        "calculates_in_conditional_groups": calc_in_cond_group,
+        "bare_search_appearances": bare_search,
+        "potential_empty_repeat_screens": empty_repeat_screens,
         "missing_choice_lists": missing_lists,
         "duplicate_choice_codes": dup_choice_codes,
         "undefined_references": undef_refs,
@@ -260,8 +426,11 @@ def main(argv: list[str] | None = None) -> int:
         f"STATUS: {rep['status']} (v{rep['version']}) | xml={rep['xml_bytes']}B "
         f"| warnings={len(rep['pyxform_warnings'])} | dup={len(rep['duplicate_names'])} "
         f"| depth={rep['max_repeat_depth']} | bad_sm={len(rep['bad_select_multiple_exprs'])} "
-        f"| lex={len(rep['lexicographic_string_comparisons'])} | undef={len(rep['undefined_references'])} "
-        f"| fwd={len(rep['forward_references'])} | meta_miss={len(rep['missing_choice_metadata'])}"
+        f"| lex={len(rep['lexicographic_string_comparisons'])} | substr={len(rep['javarosa_unsupported_substring'])} "
+        f"| quick={len(rep['bad_quick_appearances'])} | cond_calc={len(rep['calculates_in_conditional_groups'])} "
+        f"| search={len(rep['bare_search_appearances'])} | empty_scr={len(rep['potential_empty_repeat_screens'])} "
+        f"| undef={len(rep['undefined_references'])} | fwd={len(rep['forward_references'])} "
+        f"| meta_miss={len(rep['missing_choice_metadata'])}"
     )
     return 0 if rep["status"] == "PASS" else 1
 
